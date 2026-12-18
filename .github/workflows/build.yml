@@ -179,7 +179,7 @@ jobs:
     #  cibuildwheel 4 tags the wheel with the PEP 783 platform tag
     #  (pyemscripten_2026_0_wasm32), which is what PyPI accepts
     - name: Build wheels
-      uses: pypa/cibuildwheel@v4.2.1
+      uses: pypa/cibuildwheel@v4.3.5
       env:
         CIBW_PLATFORM: pyodide
         WASM_DEPS_DIR: ${{ runner.temp }}/wasm-deps
@@ -209,6 +209,9 @@ jobs:
     needs: [build, make_sdist, build_pyodide]
     runs-on: ubuntu-latest
     if: github.event_name == 'release' && github.event.action == 'published'
+    env:
+      # the fork has no pypi_password secret; without it the publish step is skipped
+      HAS_PYPI_PASSWORD: ${{ secrets.pypi_password != '' }}
     steps:
     - uses: actions/download-artifact@v8
       with:
@@ -216,6 +219,24 @@ jobs:
         path: dist
 
     - uses: pypa/gh-action-pypi-publish@v1.14.3
+      if: env.HAS_PYPI_PASSWORD == 'true'
       with:
         user: __token__
         password: ${{ secrets.pypi_password }}
+
+  attach_release:
+    needs: [build, make_sdist, build_pyodide]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release' && github.event.action == 'published'
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        merge-multiple: true
+        path: dist
+
+    - name: Upload wheels to the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ github.ref_name }}" dist/* --clobber
